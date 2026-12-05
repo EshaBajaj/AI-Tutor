@@ -78,3 +78,17 @@ def test_direction_words_count_as_updates():
 
 def test_vague_is_unclear():
     assert checker.check("I would split it in half and look")["verdict"] == "unclear"
+
+
+def test_checker_overrides_model_when_it_finds_a_definite_mistake():
+    from app.ai.schemas import Classification
+    from app.main import reconcile
+
+    text = "low=0 high=8, mid 4 is 23 so low = 4"
+    chk = checker.check(text)
+    assert chk["verdict"] == "incorrect"
+    c = reconcile(Classification(intent="attempt", correctness="partial"), chk, False)
+    assert c.correctness == "incorrect"
+    # and the model can never mark a run correct without the checker agreeing
+    c = reconcile(Classification(intent="attempt", correctness="correct"), chk, False)
+    assert c.correctness == "incorrect"

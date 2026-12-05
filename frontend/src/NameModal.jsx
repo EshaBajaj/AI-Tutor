@@ -41,9 +41,9 @@ export default function NameModal({ initial = '', canCancel, onSave, onClose }) 
       <form className="name-card" ref={card} role="dialog" aria-modal="true" aria-labelledby="name-title" aria-describedby="name-desc" onSubmit={submit}>
         <span className="logo name-logo" aria-hidden="true" />
         <h2 id="name-title">What shall I call you?</h2>
-        <p id="name-desc">I&apos;m your AI Tutor. I&apos;ll use your name while we learn Binary Search together.</p>
-        <label className="sr-only" htmlFor="name-in">Your name</label>
-        <input id="name-in" ref={input} value={draft} maxLength={24} autoComplete="given-name" placeholder="Your name"
+        <p id="name-desc">I&apos;m your AI Tutor. A first name or nickname is perfect — it stays in this browser only.</p>
+        <label className="sr-only" htmlFor="name-in">Nickname</label>
+        <input id="name-in" ref={input} value={draft} maxLength={24} autoComplete="given-name" placeholder="Nickname"
           onChange={(e) => setDraft(e.target.value)} />
         <button className="btn primary name-go" type="submit" disabled={!draft.trim()}>Continue</button>
         <button className="name-skip" type="button" onClick={close}>{canCancel ? 'Cancel' : 'Skip for now'}</button>

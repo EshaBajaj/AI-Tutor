@@ -161,6 +161,10 @@ def test_new_run_resets_everything(client):
 def test_provider_failure_falls_back_labelled(failure, monkeypatch):
     import asyncio
 
+    from app.ai import client as ai
+
+    monkeypatch.setattr(ai, "RATE_LIMIT_BACKOFF_S", 0.01)  # real wait is 2 s; behaviour is the same
+
     from fastapi.testclient import TestClient
 
     from app.ai import client as ai
@@ -209,14 +213,27 @@ def test_oversized_input_is_capped(client):
     assert j["debug"]["truncated"] is True and j["meters"]["turn"] == 1
 
 
-# Greetings, thanks and "idk" get a reply but use no turn and no hint
+# Spec: every message counts as a turn. A greeting gets a warm redirect: turn used, never a hint.
 @pytest.mark.parametrize("text", ["Hi", "thanks!", "how does this work?"])
-def test_chat_uses_no_turn_and_no_hint(client, text):
-    tok = start(client)
-    j = say(client, tok, text)
-    assert j["action"] == "CHAT" and j["status"] == "in_progress"
-    assert j["meters"] == {"turn": 0, "hints_left": 2, "clarify_used": False}
-    assert j["message"]["kind"] == "chat" and j["message"]["text"]
-    # the run continues normally afterwards, and a chat token can be reused
+def test_greeting_is_a_redirect_that_uses_a_turn(client, text):
+    j = say(client, start(client), text)
+    assert j["action"] == "REDIRECT" and j["status"] == "in_progress"
+    assert j["meters"] == {"turn": 1, "hints_left": 2, "clarify_used": False}
+    assert j["message"]["tag"] == "Used a turn · no hint" and j["message"]["text"]
     j = say(client, j["state_token"], SAMPLE_CORRECT)
     assert j["action"] == "SUMMARY" and j["summary"]["label"] == "Demonstrated Understanding"
+
+
+def test_three_greetings_end_the_run_with_the_solution(client):
+    tok = start(client)
+    acts = []
+    for _ in range(3):
+        j = say(client, tok, "Hi")
+        acts.append(j["action"]); tok = j["state_token"]
+    assert acts == ["REDIRECT", "REDIRECT", "REVEAL"] and j["status"] == "complete"
+    assert j["summary"]["label"] == "Getting Started"
+
+
+def test_idk_on_turn_one_gets_hint_1(client):
+    j = say(client, start(client), "idk")
+    assert j["action"] == "HINT_1" and j["meters"]["turn"] == 1 and j["meters"]["hints_left"] == 1

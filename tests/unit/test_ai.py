@@ -74,3 +74,18 @@ def test_hint_prompt_never_contains_trace():
         p = prompts.respond_prompt(action, text="t", right="r", quote="q", misconception="m", guidance="g", label="l", hints=0, next_step="n")
         assert TRACE_TEXT not in p and TRACE_TEXT not in prompts.SYSTEM
     assert TRACE_TEXT in prompts.respond_prompt("REVEAL", label="l", next_step="n")
+
+
+def test_rate_limit_waits_then_retries_once(monkeypatch):
+    """Free-tier 429: back off briefly, retry once, and succeed without falling back."""
+    monkeypatch.setattr(ai, "RATE_LIMIT_BACKOFF_S", 0.01)
+    calls = []
+
+    async def gen(system, prompt, schema):
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("429 RESOURCE_EXHAUSTED: quota")
+        return json.dumps({"text": "Which boundary moves now?", "nodes": [], "why": "", "next_step": ""})
+
+    reply, fb, _ = run(Tutor(gen).respond("HINT_2", {"text": "t", "misconception": "other"}))
+    assert len(calls) == 2 and fb is False and reply.text.startswith("Which")

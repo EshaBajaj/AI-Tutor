@@ -32,6 +32,7 @@ def test_live_eval():
             if pre:
                 rows.append((case, pre, "unclear"))
                 continue
+            await asyncio.sleep(4.2)  # free tier: 15 requests per minute per model
             c = reconcile(await tutor.classify(case["text"]), checker.check(case["text"]), False)
             rows.append((case, c.intent, c.correctness))
         return rows

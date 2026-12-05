@@ -31,7 +31,7 @@ function Cells({ small }) {
 }
 
 /* ---------- composer ---------- */
-function Composer({ id, draft, setDraft, ready, meta, onSend, onSolution, onTemplate, onTyping, onBurst, onMicHover, onTranscript, toast, taRef }) {
+function Composer({ id, draft, setDraft, ready, meta, notice, onDismissNotice, onSend, onSolution, onTemplate, onTyping, onBurst, onMicHover, onTranscript, toast, taRef }) {
   const dels = useRef(0);
   const session = useRef(null);
   const [voice, setVoice] = useState(''); // '' | 'listening' | 'transcribing'
@@ -52,9 +52,17 @@ function Composer({ id, draft, setDraft, ready, meta, onSend, onSolution, onTemp
 
   return (
     <form className="composer" onSubmit={(e) => { e.preventDefault(); onSend(); }}>
+      {notice && (
+        <div className="turn-notice" role="note" id={`${id}-notice`}>
+          <Icon n="target" />
+          <span>Every message you send uses one of your 3 turns — even &ldquo;hi&rdquo; or a question.</span>
+          <button type="button" className="turn-notice-x" onClick={onDismissNotice}>Got it</button>
+        </div>
+      )}
       <label className="sr-only" htmlFor={id}>Your answer</label>
       <textarea
         id={id} ref={taRef} rows={3} className="answer" maxLength={1500} value={draft}
+        aria-describedby={notice ? `${id}-notice` : undefined}
         placeholder="Walk through the search — low, high, each mid…"
         onChange={(e) => { setDraft(e.target.value); onTyping(); }}
         onKeyDown={(e) => {
@@ -120,10 +128,11 @@ function Collapsible({ open, children }) {
 }
 
 /* ---------- one chat message ---------- */
-function Message({ m, i, onNew, onReview, onChart, hintsUsed, turn, scroller }) {
+function Message({ m, i, latest, onNew, onReview, onChart, hintsUsed, turn, scroller }) {
   const [thoughts, setThoughts] = useState(false);
   const [openIdx, setOpenIdx] = useState(0); // one idea at a time: opening a step closes the others
   const [shownNodes, setShownNodes] = useState(1); // steps unlock one by one
+  useEffect(() => { if (!latest) setOpenIdx(-1); }, [latest]); // a newer message folds this hint away
   if (m.role === 'user') return <div className="msg msg-user" id={`m${i}`}>{m.text}</div>;
   return (
     <div className="msg msg-tutor" id={`m${i}`}>
@@ -347,6 +356,7 @@ export default function App() {
     try { localStorage.setItem('midpoint.name', n); } catch { /* storage off */ }
   };
   const [practicing, setPracticing] = useState(false);
+  const [showTurnNotice, setShowTurnNotice] = useState(() => { try { return localStorage.getItem('midpoint.turnNotice') !== 'seen'; } catch { return true; } });
   const startPractice = () => { setPracticing(true); setTimeout(() => landingTa.current?.focus(), 200); };
   const markLearned = () => { setLearned(true); try { localStorage.setItem('midpoint.learned', '1'); } catch { /* storage off */ } };
   const greeting = useMemo(() => { const h = new Date().getHours(); return `Good ${h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'}${name ? `, ${name}` : ''}`; }, [name]);
@@ -438,7 +448,7 @@ export default function App() {
     setStatus(st);
     const m = { role: 'tutor', kind: res.message.kind, tag: res.message.tag || '', text: res.message.text, nodes: res.message.nodes || [], summary: res.summary || null, thoughts: steps, fallback: !!res.fallback, shown: '', done: false };
     // a chat reply (hi, thanks, "idk") used no turn: label the learner's message accordingly
-    setMsgs((ms) => [...(res.action === 'CHAT' ? ms.map((x, k) => (k === ms.length - 1 ? { ...x, chat: true } : x)) : ms), m]);
+    setMsgs((ms) => [...ms, m]);
     setTalking(true);
     for (let n = 0; n <= m.text.length; n += 3) {
       const shown = m.text.slice(0, n);
@@ -452,7 +462,6 @@ export default function App() {
     else if (a === 'SUMMARY') { setExpr('proud', 8); say('See, I told ya you could!'); }
     else if (a === 'REVEAL') { setExpr('reassuring', 6); say('That one was tricky. You’ll nail the next one.'); setTimeout(() => openReveal(), 700); }
     else if (a === 'REDIRECT') setExpr('firm', 4);
-    else if (a === 'CHAT') setExpr('happy', 4);
     else setExpr('curious', 4);
     if (st === 'complete') {
       const turns = res.meters ? res.meters.turn : turnNow;
@@ -475,6 +484,8 @@ export default function App() {
 
   const composerProps = (id, taRef) => ({
     id, taRef, draft, setDraft, toast,
+    notice: showTurnNotice && status !== 'complete',
+    onDismissNotice: () => { setShowTurnNotice(false); try { localStorage.setItem('midpoint.turnNotice', 'seen'); } catch { /* storage off */ } },
     ready: !!draft.trim() && !busy && status !== 'complete',
     meta: status === 'complete' ? 'Run complete' : `Turn ${Math.min(turn + 1, 3)} of 3`,
     onSend: () => send(),
@@ -496,6 +507,7 @@ export default function App() {
     <button className={`lib-item${panel === d ? ' active' : ''}`} onClick={() => (d === 'chart' && status === 'complete' ? openReveal() : togglePanel(d))}><Icon n={icon} />{label}{extra}</button>
   );
   let tCount = 0;
+  const lastTutorIdx = msgs.map((x) => x.role).lastIndexOf('tutor');
 
   return (
     <div className={`app dock-${dock}${sideClosed ? ' side-closed' : ''}`} id="app">
@@ -515,7 +527,7 @@ export default function App() {
                 {msgs.map((m, i) => (
                   <button key={i} className={`outline-item${i === (active < 0 ? msgs.length - 1 : active) ? ' active' : ''}`}
                     onClick={() => { setActive(i); setPage('practice'); document.getElementById(`m${i}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>
-                    {m.role === 'user' ? (m.chat ? 'You said' : `Your answer · turn ${++tCount}`) : (m.tag || (m.summary ? 'Summary' : 'Tutor'))}
+                    {m.role === 'user' ? `Your answer · turn ${++tCount}` : (m.tag || (m.summary ? 'Summary' : 'Tutor'))}
                   </button>
                 ))}
               </div>
@@ -592,7 +604,7 @@ export default function App() {
           <div className="chat-scroll" ref={chatScroll}>
             <div className="col thread" aria-live="polite">
               {msgs.map((m, i) => (
-                <Message key={i} m={m} i={i} turn={turn} scroller={chatScroll} hintsUsed={2 - hintsLeft} onNew={newRun} onReview={() => go('review')} onChart={openReveal} />
+                <Message key={i} m={m} i={i} latest={i === lastTutorIdx} turn={turn} scroller={chatScroll} hintsUsed={2 - hintsLeft} onNew={newRun} onReview={() => go('review')} onChart={openReveal} />
               ))}
               {thinking && <Thinking {...thinking} />}
             </div>

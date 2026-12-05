@@ -19,8 +19,16 @@ GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 Generate = Callable[[str, str, Optional[Type[BaseModel]]], Awaitable[str]]
 
 
+RATE_LIMIT_BACKOFF_S = 2.0
+
+
 class AIUnavailable(Exception):
     pass
+
+
+def _rate_limited(exc: Exception | None) -> bool:
+    msg = str(exc or "")
+    return "429" in msg or "RESOURCE_EXHAUSTED" in msg
 
 
 def gemini_config(model: str, schema: Optional[Type[BaseModel]], system: str):
@@ -76,7 +84,9 @@ class Tutor:
         if self.generate is None:
             raise AIUnavailable("no key")
         last: Exception | None = None
-        for _ in range(2):  # first try + one retry
+        for attempt in range(2):  # first try + one retry
+            if attempt and _rate_limited(last):
+                await asyncio.sleep(RATE_LIMIT_BACKOFF_S)  # free-tier per-minute quota: an instant retry fails again
             self.calls += 1
             try:
                 raw = await asyncio.wait_for(self.generate(prompts.SYSTEM, prompt, schema), TIMEOUT_S)
@@ -117,7 +127,7 @@ class Tutor:
 
 def _fallback(action: str, ctx: dict) -> Reply:
     if action == "CHAT":
-        return fallback.chat_reply(ctx.get("text", ""), int(ctx.get("hints_left", 0)))
+        return fallback.chat_reply(ctx.get("text", ""), int(ctx.get("turns_left", 0)))
     return fallback.reply(action, ctx.get("misconception"), ctx.get("intent", "attempt"), ctx.get("right", ""))
 
 

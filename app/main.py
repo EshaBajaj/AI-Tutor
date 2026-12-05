@@ -16,7 +16,7 @@ from slowapi.util import get_remote_address
 
 from app import checker, guards, state, stt
 from app.ai import fallback
-from app.ai.client import AIUnavailable, build_tutor
+from app.ai.client import AIUnavailable, Tutor, build_tutor
 from app.ai.schemas import Classification, TokenRequest, TurnRequest
 from app.concept import EXTENSION, HINT1_NODES, HINT2_GUIDANCE, MISCONCEPTIONS, NEXT_STEPS, REVEAL_NODES, TRACE_TEXT
 
@@ -27,6 +27,7 @@ limiter = Limiter(key_func=get_remote_address)
 app = FastAPI(title="AI Tutor", description="A Binary Search tutor that guides instead of answering.")
 app.state.limiter = limiter
 app.state.tutor = build_tutor()
+OFFLINE = Tutor(None)  # labelled rule-based replies, no provider call
 
 
 @app.exception_handler(RateLimitExceeded)
@@ -59,6 +60,8 @@ def reconcile(c: Classification, chk: dict, from_fallback: bool) -> Classificati
         upd["correctness"] = "correct"
     elif g == "unclear" and v in ("partial", "incorrect"):
         upd["correctness"] = v
+    elif g == "partial" and v == "incorrect":  # the checker found a definite wrong step (e.g. low = mid)
+        upd["correctness"] = "incorrect"
     final = upd.get("correctness", g)
     if final != "correct" and c.misconception in ("none", "other") and chk["issues"]:
         upd["misconception"] = chk["issues"][0]
@@ -103,14 +106,26 @@ def _seen(chk: dict | None) -> str:
     return "; ".join(parts)
 
 
+def _note(s: state.RunState, c: Classification, chk: dict | None, action: str, msg: dict) -> str:
+    """One line of run context, built by code: what the learner showed, and what the tutor did."""
+    what = c.intent + (f"/{c.correctness}" if c.intent == "attempt" else "")
+    seen = _seen(chk) if chk else ""
+    did = action
+    if action in (state.HINT_1, state.HINT_2):
+        focus = "; ".join(n["title"] for n in msg.get("nodes", [])) or msg["text"][:90]
+        did += f" (asked about: {focus})"
+    return f"Turn {s.turn}: {what}" + (f" [{seen}]" if seen else "") + f" -> {did}"
+
+
 async def compose(action: str, s: state.RunState, c: Classification, chk: dict | None, text: str, tutor) -> dict:
     fb, leak = False, "clean"
     summary = None
-    if action == "CHAT":
-        reply, fb, leak = await tutor.respond("CHAT", {"text": text, "hints_left": s.hints_left})
-        msg = {"kind": "chat", "tag": "", "text": reply.text, "nodes": []}
+    if action == state.REDIRECT and c.intent == "chat":
+        # A greeting or "how does this work": warm, relevant wording, but it is a redirect and used a turn.
+        reply, fb, leak = await tutor.respond("CHAT", {"text": text, "turns_left": state.MAX_TURNS - s.turn})
+        msg = {"kind": "redirect", "tag": "Used a turn · no hint", "text": reply.text, "nodes": []}
     elif action == state.REDIRECT:
-        msg = {"kind": "redirect", "tag": "", "text": fallback.REDIRECTS.get(c.intent, fallback.REDIRECTS["off_topic"]), "nodes": []}
+        msg = {"kind": "redirect", "tag": "Used a turn · no hint", "text": fallback.REDIRECTS.get(c.intent, fallback.REDIRECTS["off_topic"]), "nodes": []}
         leak = "n/a"
     elif action in (state.HINT_1, state.HINT_2, state.CLARIFY):
         mis = c.misconception if c.misconception not in ("none", "other") else (state.gap(s) or "other")
@@ -119,8 +134,7 @@ async def compose(action: str, s: state.RunState, c: Classification, chk: dict |
                "quote": c.learner_quote[:120], "intent": "hint_request" if stuck else c.intent,
                "mood": "unsure, stuck or discouraged" if stuck else "made an attempt",
                "misconception": mis, "guidance": MISCONCEPTIONS.get(mis, ("", HINT2_GUIDANCE))[1],
-               "previous_hint": s.last_hint[:400], "previous_attempt": s.last_attempt[:400],
-               "seen": _seen(chk)}
+               "history": state.history(s), "seen": _seen(chk)}
         reply, fb, leak = await tutor.respond(action, ctx)
         if action == state.CLARIFY:
             msg = {"kind": "clarify", "tag": "Quick question", "text": reply.text, "nodes": []}
@@ -130,7 +144,6 @@ async def compose(action: str, s: state.RunState, c: Classification, chk: dict |
             if action == state.HINT_1 and len(nodes) < 3:
                 nodes = HINT1_NODES
             msg = {"kind": "hint", "tag": f"Hint {n} of {s.max_hints}", "text": reply.text, "nodes": nodes}
-            s.last_hint = (reply.text + " " + " ".join(nd["text"] for nd in nodes))[:400]
     else:  # SUMMARY or REVEAL
         lbl = state.label(s)
         g = state.gap(s)
@@ -198,16 +211,11 @@ async def turn(body: TurnRequest, request: Request):
             pipeline.append("classify:fallback")
         pipeline.append("check")
         c = reconcile(c, chk, ai_down)
-    if c.intent == "chat":  # greeting, thanks, "idk": a reply, but no turn and no hint are used
-        out = await compose("CHAT", s, c, chk, text, tutor)
-        out["fallback"] = out["fallback"] or ai_down
-        pipeline += ["decide:CHAT (no turn used)", "respond" + (":fallback" if out["fallback"] else "")]
-        return _contract(s, "CHAT", out, {"classification": c.model_dump(), "checker": chk or {}, "pipeline": pipeline, "truncated": truncated})
     action = state.advance(s, c)
     pipeline.append(f"decide:{action}")
-    out = await compose(action, s, c, chk, text, tutor)
-    if c.intent == "attempt":
-        s.last_attempt = text[:400]
+    # If Gemini already failed this turn (quota, outage), answer with the labelled fallback straight away.
+    out = await compose(action, s, c, chk, text, OFFLINE if ai_down else tutor)
+    state.add_note(s, _note(s, c, chk, action, out["message"]))
     out["fallback"] = out["fallback"] or ai_down
     pipeline.append("respond" + (":fallback" if out["fallback"] else "") if action != state.REDIRECT else "respond:template")
     state.mark_spent(body.state_token)

@@ -40,8 +40,8 @@ class RunState:
     status: str = IN_PROGRESS
     solution_shown: bool = False
     mistakes: list[str] = field(default_factory=list)
-    last_attempt: str = ""
-    last_hint: str = ""  # conversation context: so Hint 2 never repeats Hint 1
+    # Conversation context, kept as a short code-built summary (one line per turn), never the raw chat.
+    notes: list[str] = field(default_factory=list)
 
     @property
     def hints_left(self) -> int:
@@ -61,7 +61,7 @@ def advance(s: RunState, c: Classification) -> str:
 
     if c.intent == "solution_request":
         action = REVEAL
-    elif c.intent in ("injection", "off_topic", "empty"):
+    elif c.intent in ("injection", "off_topic", "empty", "chat"):  # every message uses a turn
         action = REVEAL if s.turn >= MAX_TURNS else REDIRECT
     elif c.intent == "attempt" and c.correctness == "correct":
         action = SUMMARY
@@ -95,6 +95,18 @@ def label(s: RunState) -> str:
     if s.hints_given == 0:
         return DEMONSTRATED
     return DEVELOPING
+
+
+NOTE_MAX = 180
+
+
+def add_note(s: RunState, line: str) -> None:
+    """Append one summary line for this turn (bounded, so the signed token stays small)."""
+    s.notes = (s.notes + [line[:NOTE_MAX]])[-MAX_TURNS:]
+
+
+def history(s: RunState) -> str:
+    return "\n".join(s.notes) if s.notes else "(this is their first message)"
 
 
 def gap(s: RunState) -> str | None:

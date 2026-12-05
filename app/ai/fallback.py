@@ -14,7 +14,7 @@ _ON_TOPIC = re.compile(
     r"target|found|check|step|array|31|23|38)\b",
     re.IGNORECASE,
 )
-# Learner feels stuck or discouraged: "idk", "I don't know?", "I'm dumb". Encourage; no hint spent.
+# Learner feels stuck or discouraged: "idk", "I don't know?", "I'm dumb". Counts as asking for help.
 STUCK = re.compile(
     r"\b(idk|i\s*do\s*n[o']?t\s*know|dunno|no\s+idea|not\s+sure|stuck|confused|lost|"
     r"i\s*'?\s*a?m\s+(so\s+|too\s+|really\s+)?(dumb|stupid|bad|useless)|can'?t\s+do|give\s+me\s+a\s+sec)\b",
@@ -31,7 +31,7 @@ def classify(text: str, chk: dict) -> Classification:
     if chk["verdict"] == "unclear" and ASKS_HELP.search(text):
         intent = "hint_request"
     elif chk["verdict"] == "unclear" and STUCK.search(text):
-        intent = "chat"
+        intent = "hint_request"
     elif _ON_TOPIC.search(text) or chk["verdict"] != "unclear":
         intent = "attempt"
     elif _GREET.search(text) or _THANKS.search(text) or _HOW.search(text):
@@ -48,17 +48,13 @@ def classify(text: str, chk: dict) -> Classification:
     )
 
 
-def chat_reply(text: str, hints_left: int) -> Reply:
-    """Clue-free small talk. Uses no turn and no hint."""
-    hint = f" If you want a nudge, just ask for a hint — you still have {hints_left}." if hints_left else ""
-    if STUCK.search(text):
-        return Reply(text="No worries — not knowing yet is exactly where learning starts. "
-                          f"Tell me the very first thing you'd look at, even if you're unsure.{hint}")
+def chat_reply(text: str, turns_left: int = 0) -> Reply:
+    """Clue-free, warm redirect for a greeting or thanks. It used a turn; it is never a hint."""
     if _THANKS.search(text):
         return Reply(text="Anytime! Whenever you're ready, walk me through how you'd find 31.")
     if _HOW.search(text):
         return Reply(text="I'm AI Tutor. You describe how you'd find 31 in the array, step by step, and I guide you — "
-                          "3 turns, up to 2 hints, and chatting like this doesn't use a turn.")
+                          "3 turns and up to 2 hints. Where would you start?")
     return Reply(text="Hi there! Ready when you are — how would you go about finding 31 in this array?")
 
 
