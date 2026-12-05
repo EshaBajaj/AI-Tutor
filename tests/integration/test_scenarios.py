@@ -24,7 +24,8 @@ def say(client, tok, text):
 
 
 def test_health(client):
-    assert client.get("/api/health").json() == {"ok": True}
+    h = client.get("/api/health").json()
+    assert h["ok"] is True and set(h) == {"ok", "ai", "token_secret"} and all(isinstance(v, bool) for v in h.values())
 
 
 def test_page_served(client):

@@ -141,8 +141,10 @@ def _contract(s: state.RunState, action: str, out: dict, debug: dict) -> dict:
 
 # ---------- routes ----------
 @app.get("/api/health")
-async def health():
-    return {"ok": True}
+async def health(request: Request):
+    # Booleans only: says whether config is loaded, never the values.
+    return {"ok": True, "ai": request.app.state.tutor.online,
+            "token_secret": bool(os.environ.get("TOKEN_SECRET", "").strip())}
 
 
 @app.post("/api/run")

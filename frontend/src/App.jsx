@@ -77,10 +77,18 @@ function Composer({ id, draft, setDraft, ready, meta, onSend, onSolution, onTemp
 }
 
 /* ---------- one teaching node (GSAP expand/collapse, then focus on it) ---------- */
-function HintNode({ n, j, total, open, onToggle, scroller }) {
+function HintNode({ n, j, total, open, onToggle, scroller, canNext, onNext }) {
   const body = useRef(null), wrap = useRef(null), first = useRef(true);
   useLayoutEffect(() => {
-    if (first.current) { first.current = false; if (open) gsap.set(body.current, { height: 'auto', opacity: 1 }); return; }
+    if (first.current) {
+      first.current = false;
+      if (j > 0 && !reduced) gsap.from(wrap.current, { opacity: 0, y: 10, duration: 0.4, ease: 'power2.out' });
+      if (open) {
+        if (j > 0) expand(body.current, { onDone: () => focusInScroller(scroller.current, wrap.current, 80) });
+        else gsap.set(body.current, { height: 'auto', opacity: 1 });
+      }
+      return;
+    }
     if (open) expand(body.current, { onDone: () => focusInScroller(scroller.current, wrap.current, 80) });
     else collapse(body.current);
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -89,7 +97,14 @@ function HintNode({ n, j, total, open, onToggle, scroller }) {
       <button className="node-head" aria-expanded={open} onClick={onToggle}>
         <span className="chev"><Icon n="right" /></span>{n.title}<small>{j + 1} / {total}</small>
       </button>
-      <div className="gs-collapse" ref={body} role="region"><div className="node-inner">{n.text}</div></div>
+      <div className="gs-collapse" ref={body} role="region">
+        <div className="node-inner">
+          {n.text}
+          {canNext && (
+            <button className="node-next" onClick={onNext}>Got it — next step <Icon n="right" /></button>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
@@ -107,6 +122,7 @@ function Collapsible({ open, children }) {
 function Message({ m, i, onNew, onReview, onChart, hintsUsed, turn, scroller }) {
   const [thoughts, setThoughts] = useState(false);
   const [openIdx, setOpenIdx] = useState(0); // one idea at a time: opening a step closes the others
+  const [shownNodes, setShownNodes] = useState(1); // steps unlock one by one
   if (m.role === 'user') return <div className="msg msg-user" id={`m${i}`}>{m.text}</div>;
   return (
     <div className="msg msg-tutor" id={`m${i}`}>
@@ -122,8 +138,10 @@ function Message({ m, i, onNew, onReview, onChart, hintsUsed, turn, scroller }) 
         <div className="extras">
           {m.done && m.nodes.length > 0 && (
             <div className="nodes">
-              {m.nodes.map((n, j) => (
+              {m.nodes.slice(0, shownNodes).map((n, j) => (
                 <HintNode key={j} n={n} j={j} total={m.nodes.length} open={openIdx === j} scroller={scroller}
+                  canNext={j === shownNodes - 1 && shownNodes < m.nodes.length}
+                  onNext={() => { setShownNodes((k) => k + 1); setOpenIdx(j + 1); }}
                   onToggle={() => setOpenIdx((o) => (o === j ? -1 : j))} />
               ))}
             </div>
@@ -383,7 +401,17 @@ export default function App() {
     req.catch(() => {});
     for (let i = 0; i < steps.length; i++) { setThinking({ steps, at: i }); await sleep(600); }
     let res;
-    try { res = await req; } catch { res = null; }
+    try { res = await req; } catch (e) {
+      res = null;
+      // A rejected token before any turn was used: nothing to lose, so start a fresh run and retry once.
+      if (!MOCK && (e.status === 400 || e.status === 409) && L.turn === 0) {
+        token.current = null;
+        try {
+          const t2 = await startRun();
+          res = await (isSolution ? api('/api/solution', { state_token: t2 }) : api('/api/turn', { text, state_token: t2 }));
+        } catch { res = null; }
+      }
+    }
     setThinking(null);
     if (!res) {
       setBusy(false); setTurn(L.turn); setMsgs((m) => m.slice(0, -1)); setExpr('reassuring', 4);

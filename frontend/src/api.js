@@ -7,7 +7,7 @@ export async function api(path, body) {
   const t = setTimeout(() => ctrl.abort(), 20000);
   try {
     const r = await fetch(`${API_BASE}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal });
-    if (!r.ok) throw new Error(String(r.status));
+    if (!r.ok) { const e = new Error(String(r.status)); e.status = r.status; throw e; }
     return await r.json();
   } finally {
     clearTimeout(t);
