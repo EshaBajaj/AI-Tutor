@@ -20,7 +20,7 @@ from app.ai.client import AIUnavailable, build_tutor
 from app.ai.schemas import Classification, TokenRequest, TurnRequest
 from app.concept import EXTENSION, HINT1_NODES, HINT2_GUIDANCE, MISCONCEPTIONS, NEXT_STEPS, REVEAL_NODES, TRACE_TEXT
 
-WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+WEB_DIR = Path(__file__).resolve().parent.parent / "public"  # React build (Vercel serves it from the CDN)
 RATE = os.environ.get("RATE_LIMIT", "30/minute")
 
 limiter = Limiter(key_func=get_remote_address)

@@ -1,6 +1,7 @@
 """Run state machine. Code, not the model, decides every limit."""
 from __future__ import annotations
 
+import hashlib
 import os
 import secrets
 import uuid
@@ -101,7 +102,18 @@ def gap(s: RunState) -> str | None:
 
 
 # ---------- signed token ----------
-_SECRET = os.environ.get("TOKEN_SECRET") or secrets.token_hex(32)
+def _token_secret() -> str:
+    """Must be identical on every serverless instance, or a run's token breaks mid-run.
+    Prefer TOKEN_SECRET; otherwise derive a stable secret from the server-side Gemini key."""
+    if os.environ.get("TOKEN_SECRET", "").strip():
+        return os.environ["TOKEN_SECRET"].strip()
+    key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if key:
+        return hashlib.sha256(f"midpoint-run-token|{key}".encode()).hexdigest()
+    return secrets.token_hex(32)
+
+
+_SECRET = _token_secret()
 _serializer = URLSafeSerializer(_SECRET, salt="midpoint-run")
 
 # Best-effort replay protection: a token can be spent once (cleared on restart).
