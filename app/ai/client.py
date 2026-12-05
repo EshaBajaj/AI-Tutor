@@ -1,0 +1,125 @@
+"""Gemini client: 8 s timeout, one retry, JSON parsed into Pydantic, leak guard on replies."""
+from __future__ import annotations
+
+import asyncio
+import os
+import re
+from typing import Awaitable, Callable, Optional, Type
+
+from pydantic import BaseModel, ValidationError
+
+from app import guards
+from app.ai import fallback, prompts
+from app.ai.schemas import Classification, GeminiClassification, GeminiReply, Reply, to_classification
+
+TIMEOUT_S = 8.0
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
+
+# generate(system, prompt, schema) -> raw text. Swapped for a fake in tests.
+Generate = Callable[[str, str, Optional[Type[BaseModel]]], Awaitable[str]]
+
+
+class AIUnavailable(Exception):
+    pass
+
+
+def gemini_config(model: str, schema: Optional[Type[BaseModel]], system: str):
+    from google.genai import types
+
+    cfg: dict = {"system_instruction": system}
+    if schema is not None:
+        cfg["response_mime_type"] = "application/json"
+        cfg["response_schema"] = schema
+    if model.startswith("gemini-3"):
+        # ADR 8: keep default temperature on Gemini 3, low thinking level.
+        cfg["thinking_config"] = types.ThinkingConfig(thinking_level="low")
+    else:
+        cfg["temperature"] = 0.0 if schema is GeminiClassification else 0.6
+        if "flash" in model:
+            cfg["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
+    return types.GenerateContentConfig(**cfg)
+
+
+def make_gemini_generate(api_key: str, model: str = GEMINI_MODEL) -> Generate:
+    from google import genai
+
+    client = genai.Client(api_key=api_key)
+
+    async def generate(system: str, prompt: str, schema: Optional[Type[BaseModel]]) -> str:
+        resp = await client.aio.models.generate_content(
+            model=model, contents=prompt, config=gemini_config(model, schema, system)
+        )
+        return resp.text or ""
+
+    generate.client = client  # type: ignore[attr-defined]
+    return generate
+
+
+def _strip_fences(raw: str) -> str:
+    raw = raw.strip()
+    m = re.match(r"^```(?:json)?\s*(.*?)\s*```$", raw, re.DOTALL)
+    return m.group(1) if m else raw
+
+
+class Tutor:
+    """Two AI calls per turn: classify, then respond. Code decides everything in between."""
+
+    def __init__(self, generate: Optional[Generate]):
+        self.generate = generate
+        self.calls = 0
+
+    @property
+    def online(self) -> bool:
+        return self.generate is not None
+
+    async def _json(self, prompt: str, schema: Type[BaseModel]) -> BaseModel:
+        if self.generate is None:
+            raise AIUnavailable("no key")
+        last: Exception | None = None
+        for _ in range(2):  # first try + one retry
+            self.calls += 1
+            try:
+                raw = await asyncio.wait_for(self.generate(prompts.SYSTEM, prompt, schema), TIMEOUT_S)
+                return schema.model_validate_json(_strip_fences(raw))
+            except (asyncio.TimeoutError, ValidationError, ValueError) as exc:
+                last = exc
+            except Exception as exc:  # provider errors: 429, 5xx, network
+                last = exc
+        raise AIUnavailable(str(last))
+
+    async def classify(self, text: str) -> Classification:
+        g = await self._json(prompts.classify_prompt(text), GeminiClassification)
+        return to_classification(g)  # type: ignore[arg-type]
+
+    async def respond(self, action: str, ctx: dict) -> tuple[Reply, bool, str]:
+        """Returns (reply, fallback_used, leak_status)."""
+        try:
+            g = await self._json(prompts.respond_prompt(action, **dict(ctx)), GeminiReply)
+        except AIUnavailable:
+            return fallback.reply(action, ctx.get("misconception"), ctx.get("intent", "attempt"), ctx.get("right", "")), True, "clean"
+        reply = Reply(**g.model_dump())
+        if action in ("REVEAL", "SUMMARY"):  # run is over: nothing left to leak
+            return reply, False, "skipped"
+        if not _leaky(reply):
+            return reply, False, "clean"
+        # Regenerate once with a sharper warning, then fall back to the template.
+        try:
+            strict = dict(ctx)
+            strict["right"] = str(ctx.get("right", "")) + " (Your previous draft gave the answer away. Ask, don't tell.)"
+            g = await self._json(prompts.respond_prompt(action, **strict), GeminiReply)
+            reply = Reply(**g.model_dump())
+            if not _leaky(reply):
+                return reply, False, "regenerated"
+        except AIUnavailable:
+            pass
+        return fallback.reply(action, ctx.get("misconception"), ctx.get("intent", "attempt"), ctx.get("right", "")), False, "template"
+
+
+def _leaky(r: Reply) -> bool:
+    blob = " ".join([r.text, *(n.title + " " + n.text for n in r.nodes)])
+    return bool(guards.leaks(blob))
+
+
+def build_tutor() -> Tutor:
+    key = os.environ.get("GEMINI_API_KEY", "").strip()
+    return Tutor(make_gemini_generate(key) if key else None)
