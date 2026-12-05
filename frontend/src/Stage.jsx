@@ -88,7 +88,7 @@ export default function Stage({ lesson, onClose }) {
       <div className="stage" ref={panel}>
         <header className="stage-head">
           <div className="stage-bot"><Robot size="mini" expr={typing ? 'pointing' : 'happy'} talking={typing} /></div>
-          <div style={{ flex: 1 }}>
+          <div className="flex-1">
             <span className="stage-eyebrow">{eyebrow}</span>
             <h2 className="stage-title">{title}</h2>
           </div>
@@ -136,16 +136,16 @@ function Cards({ cards, cta, onDone }) {
   const last = k === cards.length - 1;
   return (
     <div className="stage-cards">
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 700, color: 'var(--muted)' }}><span>QUICK CHECK</span><span>{k + 1} / {cards.length}</span></div>
+      <div className="review-head"><span>QUICK CHECK</span><span>{k + 1} / {cards.length}</span></div>
       <div ref={card}>
         <button className={`flash${flip ? ' flipped' : ''}`} aria-label="Flip card" onClick={() => setFlip(!flip)}>
           <div className="flash-inner">
-            <div className="face"><span style={{ fontSize: 12, fontWeight: 700, color: 'var(--teal)' }}>QUESTION</span><span style={{ fontSize: 20, fontWeight: 600, lineHeight: 1.4 }}>{cards[k][0]}</span><span style={{ fontSize: 13, color: 'var(--muted)' }}>Click to flip</span></div>
-            <div className="face back"><span style={{ fontSize: 12, fontWeight: 700, color: 'var(--teal-dark)' }}>ANSWER</span><span style={{ fontSize: 16 }}>{cards[k][1]}</span><span style={{ fontSize: 13, color: 'var(--ink-2)' }}>Click to flip back</span></div>
+            <div className="face"><span className="flash-label">QUESTION</span><span className="flash-q">{cards[k][0]}</span><span className="flash-hint">Click to flip</span></div>
+            <div className="face back"><span className="flash-label back">ANSWER</span><span className="flash-a">{cards[k][1]}</span><span className="flash-hint back">Click to flip back</span></div>
           </div>
         </button>
       </div>
-      <div className="row" style={{ justifyContent: 'flex-end' }}>
+      <div className="row row-end">
         {!last && <button className="btn primary" onClick={() => { setFlip(false); setK(k + 1); }}>Next card</button>}
         {last && <button className="btn primary" onClick={() => { onDone(); cta?.onClick?.(); }}>{cta?.label || 'Done'}</button>}
       </div>

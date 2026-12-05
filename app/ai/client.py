@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import os
 import re
-from typing import Awaitable, Callable, Optional, Type
+from collections.abc import Awaitable, Callable
 
 from pydantic import BaseModel, ValidationError
 
@@ -16,7 +16,7 @@ TIMEOUT_S = 8.0
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
 # generate(system, prompt, schema) -> raw text. Swapped for a fake in tests.
-Generate = Callable[[str, str, Optional[Type[BaseModel]]], Awaitable[str]]
+Generate = Callable[[str, str, type[BaseModel] | None], Awaitable[str]]
 
 
 RATE_LIMIT_BACKOFF_S = 2.0
@@ -31,7 +31,7 @@ def _rate_limited(exc: Exception | None) -> bool:
     return "429" in msg or "RESOURCE_EXHAUSTED" in msg
 
 
-def gemini_config(model: str, schema: Optional[Type[BaseModel]], system: str):
+def gemini_config(model: str, schema: type[BaseModel] | None, system: str):
     from google.genai import types
 
     cfg: dict = {"system_instruction": system}
@@ -53,7 +53,7 @@ def make_gemini_generate(api_key: str, model: str = GEMINI_MODEL) -> Generate:
 
     client = genai.Client(api_key=api_key)
 
-    async def generate(system: str, prompt: str, schema: Optional[Type[BaseModel]]) -> str:
+    async def generate(system: str, prompt: str, schema: type[BaseModel] | None) -> str:
         resp = await client.aio.models.generate_content(
             model=model, contents=prompt, config=gemini_config(model, schema, system)
         )
@@ -72,7 +72,7 @@ def _strip_fences(raw: str) -> str:
 class Tutor:
     """Two AI calls per turn: classify, then respond. Code decides everything in between."""
 
-    def __init__(self, generate: Optional[Generate]):
+    def __init__(self, generate: Generate | None):
         self.generate = generate
         self.calls = 0
 
@@ -80,7 +80,7 @@ class Tutor:
     def online(self) -> bool:
         return self.generate is not None
 
-    async def _json(self, prompt: str, schema: Type[BaseModel]) -> BaseModel:
+    async def _json(self, prompt: str, schema: type[BaseModel]) -> BaseModel:
         if self.generate is None:
             raise AIUnavailable("no key")
         last: Exception | None = None
@@ -91,7 +91,7 @@ class Tutor:
             try:
                 raw = await asyncio.wait_for(self.generate(prompts.SYSTEM, prompt, schema), TIMEOUT_S)
                 return schema.model_validate_json(_strip_fences(raw))
-            except (asyncio.TimeoutError, ValidationError, ValueError) as exc:
+            except (TimeoutError, ValidationError, ValueError) as exc:
                 last = exc
             except Exception as exc:  # provider errors: 429, 5xx, network
                 last = exc
@@ -135,6 +135,9 @@ def _fallback(action: str, ctx: dict) -> Reply:
 _CLUE = re.compile(r"\b(low|high|mid|middle|halv\w*|halves|half|sorted|compar\w*|left|right|index|indices|"
                    r"pointer|boundar\w*|range|3|8|12|17|23|31|38|42|56)\b", re.IGNORECASE)
 _CLUE_OK = re.compile(r"\b31\b")  # naming the target is fine: it is on screen
+# The same method words in Hindi and Hinglish (replies follow the learner's language).
+_CLUE_INDIC = re.compile(r"मिड|मध्य|बीच|आधा|आधे|आधी|हाई|इंडेक्स|सॉर्ट|क्रमबद्ध|तुलना|बाएं|बाईं|दाएं|दाईं|"
+                         r"\b(?:beech|aadha|aadhe|aadhi|adha|adhe|tulna|baayein|daayein|sort(?:ed)?)\b", re.IGNORECASE)
 
 
 def _leaky(r: Reply, action: str = "") -> bool:
@@ -142,6 +145,8 @@ def _leaky(r: Reply, action: str = "") -> bool:
     if guards.leaks(blob):
         return True
     if action in ("CHAT", "CLARIFY"):
+        if _CLUE_INDIC.search(blob):
+            return True
         return any(not _CLUE_OK.fullmatch(m.group(0)) for m in _CLUE.finditer(blob))
     return False
 

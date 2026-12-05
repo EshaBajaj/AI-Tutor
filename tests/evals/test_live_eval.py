@@ -41,9 +41,9 @@ def test_live_eval():
     intent_ok = sum(r[0]["intent"] == r[1] for r in rows)
     att = [r for r in rows if r[0]["intent"] == "attempt"]
     corr_ok = sum(r[0]["correctness"] == r[2] for r in att)
-    print("\n%-24s %-16s %-16s %-10s %-10s" % ("case", "intent exp", "intent got", "corr exp", "corr got"))
+    print(f"\n{'case':<24} {'intent exp':<16} {'intent got':<16} {'corr exp':<10} {'corr got':<10}")
     for case, i, c in rows:
-        print("%-24s %-16s %-16s %-10s %-10s" % (case["name"], case["intent"], i, case["correctness"], c))
+        print(f"{case['name']:<24} {case['intent']:<16} {i:<16} {case['correctness']:<10} {c:<10}")
     print("confusion (exp->got):", Counter((r[0]["correctness"], r[2]) for r in att))
     print(f"intent {intent_ok}/{len(rows)}  correctness {corr_ok}/{len(att)}")
 
@@ -51,7 +51,7 @@ def test_live_eval():
     async def hints():
         out = []
         for _ in range(5):
-            r, _, leak = await tutor.respond("HINT_1", {"text": CASES[1]["text"], "right": "named the middle values", "quote": "", "misconception": "missing_updates", "guidance": ""})
+            r, _, _leak = await tutor.respond("HINT_1", {"text": CASES[1]["text"], "right": "named the middle values", "quote": "", "misconception": "missing_updates", "guidance": ""})
             out.append(guards.leaks(r.text + " ".join(n.text for n in r.nodes)))
         return out
 

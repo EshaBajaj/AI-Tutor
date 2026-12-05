@@ -2,7 +2,6 @@
 import pytest
 
 from app.concept import SAMPLE_CORRECT, SAMPLE_INCORRECT, SAMPLE_PARTIAL, TRACE_TEXT
-
 from tests.conftest import FakeGemini
 from tests.unit.test_guards_checker import INJECTIONS
 
@@ -229,7 +228,8 @@ def test_three_greetings_end_the_run_with_the_solution(client):
     acts = []
     for _ in range(3):
         j = say(client, tok, "Hi")
-        acts.append(j["action"]); tok = j["state_token"]
+        acts.append(j["action"])
+        tok = j["state_token"]
     assert acts == ["REDIRECT", "REDIRECT", "REVEAL"] and j["status"] == "complete"
     assert j["summary"]["label"] == "Getting Started"
 

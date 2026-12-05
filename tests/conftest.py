@@ -5,13 +5,13 @@ import re
 os.environ.setdefault("MIDPOINT_SKIP_DOTENV", "1")
 os.environ.setdefault("TOKEN_SECRET", "test-secret")
 
-import pytest  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
+import pytest
+from fastapi.testclient import TestClient
 
-from app import checker  # noqa: E402
-from app.ai import fallback  # noqa: E402
-from app.ai.client import Tutor  # noqa: E402
-from app.ai.schemas import GeminiClassification  # noqa: E402
+from app import checker
+from app.ai import fallback
+from app.ai.client import Tutor
+from app.ai.schemas import GeminiClassification
 
 
 def learner_text(prompt: str) -> str:
@@ -35,9 +35,9 @@ class FakeGemini:
         text = learner_text(prompt)
         if schema is GeminiClassification:
             if text in self.overrides:
-                return json.dumps(self.overrides[text])
+                return json.dumps({"language": "English", "english_text": text, **self.overrides[text]})
             c = fallback.classify(text, checker.check(text))
-            d = c.model_dump()
+            d = c.model_dump() | {"language": "English", "english_text": text}
             if d["intent"] == "empty":
                 d["intent"] = "off_topic"
             return json.dumps(d)

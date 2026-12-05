@@ -1,5 +1,6 @@
 // GSAP motion helpers: expand/collapse and "take me to that node" camera moves.
 import { gsap } from 'gsap';
+import { pageZoom } from './lib/zoom.js';
 
 export const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const d = (s) => (reduced ? 0 : s);
@@ -23,7 +24,8 @@ export function collapse(el) {
 // Smoothly scroll a scroll container so `target` sits near the top, then pulse it.
 export function focusInScroller(scroller, target, offset = 24) {
   if (!scroller || !target) return;
-  const top = target.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - offset;
+  const z = pageZoom(); // rects are in screen pixels, scrollTop in page pixels
+  const top = (target.getBoundingClientRect().top - scroller.getBoundingClientRect().top) / z + scroller.scrollTop - offset;
   gsap.to(scroller, { scrollTop: Math.max(0, top), duration: d(0.6), ease: 'power2.out' });
   pulse(target);
 }

@@ -92,7 +92,7 @@ def test_hint2_is_strictly_more_informative_than_hint1():
     for k, (name, (t1, t2)) in enumerate(SCENARIOS.items()):
         if k:
             time.sleep(PACE_S)  # stay under the free tier's requests-per-minute limit
-        for retry in range(2):  # a provider outage (503/429) is not what this eval measures: retry once
+        for _attempt in range(2):  # a provider outage (503/429) is not what this eval measures: retry once
             tok = client.post("/api/run").json()["state_token"]
             j1 = client.post("/api/turn", json={"text": t1, "state_token": tok}).json()
             j2 = client.post("/api/turn", json={"text": t2, "state_token": j1["state_token"]}).json()

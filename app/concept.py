@@ -63,7 +63,7 @@ MISCONCEPTIONS = {
         "Keep going until the middle value actually equals 31, then name that index and count your checks.",
     ),
 }
-MISCONCEPTION_KEYS = list(MISCONCEPTIONS) + ["other", "none"]
+MISCONCEPTION_KEYS = [*MISCONCEPTIONS, "other", "none"]
 
 HINT1_GUIDANCE = (
     "Hint 1 (Concept Card hint progression): guide the learner to calculate the FIRST middle index "

@@ -4,8 +4,8 @@ import re
 import pytest
 
 from app import guards, state
-from app.ai.schemas import Classification
 from app.ai import fallback, prompts
+from app.ai.schemas import Classification
 from app.concept import EXTENSION, NEXT_STEPS
 
 CLUE = re.compile(r"\b(mid|middle|low|high|half|halves|sorted|index|indices|left|right|look first|23|38)\b", re.I)

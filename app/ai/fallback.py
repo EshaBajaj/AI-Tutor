@@ -28,9 +28,7 @@ _HOW = re.compile(r"how\s+does\s+this\s+work|what\s+(is|'?s)\s+this|who\s+are\s+
 
 
 def classify(text: str, chk: dict) -> Classification:
-    if chk["verdict"] == "unclear" and ASKS_HELP.search(text):
-        intent = "hint_request"
-    elif chk["verdict"] == "unclear" and STUCK.search(text):
+    if (chk["verdict"] == "unclear" and ASKS_HELP.search(text)) or (chk["verdict"] == "unclear" and STUCK.search(text)):
         intent = "hint_request"
     elif _ON_TOPIC.search(text) or chk["verdict"] != "unclear":
         intent = "attempt"

@@ -18,6 +18,8 @@ class Classification(BaseModel):
     misconception: Misconception = "none"
     essential_info_missing: bool = False
     learner_quote: str = ""  # a short correct phrase from the learner, for revoicing
+    language: str = ""  # the language and script the learner wrote in; replies use it ("" = mirror the message)
+    english_text: str = ""  # faithful English rendering, numbers as digits: what the checker grades
 
 
 class Node(BaseModel):
@@ -53,6 +55,8 @@ class GeminiClassification(BaseModel):
     misconception: Misconception
     essential_info_missing: bool
     learner_quote: str
+    language: str
+    english_text: str
 
 
 class GeminiReply(BaseModel):

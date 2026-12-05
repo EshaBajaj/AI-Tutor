@@ -2,16 +2,6 @@
 export const ARRAY = [3, 8, 12, 17, 23, 31, 38, 42, 56];
 export const TARGET = 31;
 
-export const QUOTES = [
-  'Nine numbers. One target. You’ve got this.',
-  'Computers can’t glance. You’re about to show one how to search smart.',
-  'Every search engine started with an idea this simple.',
-  'Smart searching beats fast searching.',
-  'Fewer checks, sharper thinking — and you’re already a sharp thinker.',
-  'If you can compare two numbers, you can do this.',
-  'Big lists don’t scare good searchers. Neither should this one.',
-];
-
 export const THINK = ['Reading what you wrote…', 'Checking your steps against the card', 'Spotting what you already got right', 'Picking the nudge that fits you best'];
 export const THINK_SOL = ['Reading your request', 'Laying out the full trace', 'Keeping it step by step'];
 

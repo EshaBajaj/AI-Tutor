@@ -10,7 +10,20 @@ _NUM = r"(\d+|one|two|three|four|five|six|seven|eight|nine)"
 
 
 def _n(tok: str) -> int:
-    return _WORDS.get(tok.lower(), None) or int(tok)
+    return _WORDS.get(tok.lower()) or int(tok)
+
+
+# Spoken answers spell numbers out ("low is zero", "low becomes five"). Turn number words into digits
+# first. "one" only after a boundary word or operator, so "one by one" and "each one" stay words.
+_SPELLED = re.compile(r"\b(zero|two|three|four|five|six|seven|eight|nine|ten)\b", re.IGNORECASE)
+_SPELLED_ONE = re.compile(r"\b(low|high|mid(?:dle)?|index|position|is|to|becomes)(\s+)one\b|(=\s*)one\b", re.IGNORECASE)
+_DIGITS = {"zero": "0", "ten": "10", **{w: str(n) for w, n in _WORDS.items()}}
+
+
+def digits(text: str) -> str:
+    """'low is zero, mid is four' -> 'low is 0, mid is 4'."""
+    t = _SPELLED.sub(lambda m: _DIGITS[m.group(1).lower()], text)
+    return _SPELLED_ONE.sub(lambda m: f"{m.group(1)}{m.group(2)}1" if m.group(1) else f"{m.group(3)}1", t)
 
 
 def _mids(text: str) -> list[int]:
@@ -44,12 +57,12 @@ def _last_int(pattern: str, text: str) -> int | None:
 
 
 def check(text: str) -> dict:
-    t = text or ""
+    t = digits(text or "")
     mids = _mids(t)
     final_index = _last_int(r"\b(?:index|position)\s*(?:is|=|:|of|at)?\s*" + _NUM + r"\b", t)
     count = _last_int(_NUM + r"\s+(?:checks?|comparisons?|inspections?|steps?|iterations?|mids?|middles?|tries|probes?|looks?|guesses|times)\b", t)
-    lows = [int(x) for x in re.findall(r"\blow\s*(?:=|becomes|to|is|->|→|:)\s*(?:mid\s*\+\s*1\s*=?\s*)?(\d+)", t, re.IGNORECASE)]
-    highs = [int(x) for x in re.findall(r"\bhigh\s*(?:=|becomes|to|is|->|→|:)\s*(?:mid\s*-\s*1\s*=?\s*)?(\d+)", t, re.IGNORECASE)]
+    lows = [int(x) for x in re.findall(r"\blow\s*(?:=|becomes|to|is|->|→|:)?\s*(?:mid\s*\+\s*1\s*=?\s*)?(\d+)", t, re.IGNORECASE)]
+    highs = [int(x) for x in re.findall(r"\bhigh\s*(?:=|becomes|to|is|->|→|:)?\s*(?:mid\s*-\s*1\s*=?\s*)?(\d+)", t, re.IGNORECASE)]
     directions = bool(re.search(r"\b(right|upper|bigger)\b.*\b(left|lower|smaller)\b", t, re.IGNORECASE | re.DOTALL))
     linear = bool(re.search(r"\b(one by one|each (?:number|element|item|value)|linear(?:ly)?|from the (?:start|beginning|front)|left to right|every (?:element|number))\b", t, re.IGNORECASE))
 

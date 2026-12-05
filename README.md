@@ -4,7 +4,8 @@ A Binary Search tutor that guides instead of answering. Code enforces every limi
 
 ## Stack
 - **Front end:** React 18 + Vite (`frontend/`), GSAP for the hint-step and mind-map expand/collapse and the "fly to node" camera. `npm run build` writes the static bundle to `public/`, which is committed and served by Vercel's CDN.
-- **Back end:** FastAPI (Python) as one Vercel serverless function (`api/index.py`); locally uvicorn also serves `public/`. Gemini (`google-genai`) classifies and writes replies; Sarvam STT with Gemini fallback for voice.
+- **Back end:** FastAPI (Python) as one Vercel serverless function (`api/index.py`); locally uvicorn also serves `public/`. Gemini (`google-genai`) classifies and writes replies; Sarvam speech-to-text (`saaras:v4`, language auto-detected) with Gemini fallback for voice.
+- **Any language in, same language out:** learners can type or speak English, Hinglish, Hindi or another Indian language. The classify call also returns the language and a faithful English rendering (numbers as digits) that the deterministic checker grades, so grading is equally strict in every language. Replies (hints, clarifying question, redirects, summary) come back in the learner's language and script; the language name is mapped onto a fixed list before it reaches a prompt. The leak guard also catches answers given in Hindi or Hinglish words and Indian digits. The offline fallback and the interface labels stay in English.
 - **Hosting:** Vercel -https://ai-tutor-xi-blue.vercel.app/ .
 
 ##To Run locally

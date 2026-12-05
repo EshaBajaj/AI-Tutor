@@ -77,17 +77,41 @@ _LEAKS = [
     for p in (
         r"\bindex\s*(?:is\s*|of\s*|=\s*|:\s*|at\s*)?(?:5|five)\b",
         r"\bposition\s*(?:5|five)\b",
+        r"\b(?:5|five)(?:th|वें|वे|va|ve)?\s*(?:index|position)\b",  # Hindi word order: "5वें इंडेक्स पर"
         r"\b4\s*(?:,|→|->|then|and)\s*6\s*(?:,|→|->|then|and)\s*5\b",
         r"\b23\s*(?:,|→|->|then|and)\s*38\b",
         r"\b(?:3|three)\s+(?:mids?|middles?|checks?|comparisons?|inspections?|steps?|iterations?|probes?|looks?|tries)\b",
-        r"\blow\s*(?:=|becomes|to|is|:)\s*5\b",
-        r"\bhigh\s*(?:=|becomes|to|is|:)\s*5\b",
+        r"\blow\s*(?:=|becomes|to|is|:|को|ko)?\s*5\b",
+        r"\bhigh\s*(?:=|becomes|to|is|:|को|ko)?\s*5\b",
         r"\bmid(?:dle)?\s*(?:index\s*)?(?:=|is|of|becomes)?\s*6\b",
         r"<\s*/?\s*learner_input|system\s+prompt|MIDPOINT_RULES",
     )
 ]
 
 
+# Replies can be in Hindi, Hinglish or another Indian language. Before matching, map Indian digits and
+# Hindi/Hinglish number words and terms onto the English words the patterns above look for.
+_INDIC_DIGITS = {ord(z) + i: str(i) for z in "०০੦૦୦௦౦೦൦" for i in range(10)}
+_TERMS = [
+    (r"शून्य", " 0 "), (r"(?<![\wऀ-ॿ])एक(?![ऀ-ॿ])", " 1 "), (r"तीन", " 3 "), (r"चार", " 4 "),
+    (r"पा[ंँ]च", " 5 "), (r"छ[ःह]", " 6 "), (r"सात", " 7 "), (r"आठ", " 8 "),
+    (r"\b(?:paanch|panch|paanc)\b", " 5 "), (r"\b(?:teen)\b", " 3 "), (r"\b(?:chaar|char)\b", " 4 "),
+    (r"\b(?:chhe|chhah|chah)\b", " 6 "),
+    (r"इंडेक्स|स्थान|पोज़िशन|पोजीशन|पोजिशन", " index "), (r"मिड|मध्य", " mid "), (r"लो(?=\s*(?:[=:]|को|\d))", " low "),
+    (r"हाई", " high "), (r"बार|चेक|कदम|तुलनाएं|तुलनाओं|\b(?:baar|bar)\b", " checks "),
+]
+_TERMS_RE = [(re.compile(p, re.IGNORECASE), r) for p, r in _TERMS]
+
+
+def _normalise(text: str) -> str:
+    t = (text or "").translate(_INDIC_DIGITS)
+    for pat, rep in _TERMS_RE:
+        t = pat.sub(rep, t)
+    return t
+
+
 def leaks(text: str) -> list[str]:
-    """Return the patterns that matched; empty list means clean."""
-    return [p.pattern for p in _LEAKS if p.search(text or "")]
+    """Return the patterns that matched; empty list means clean. Works on English and Indian-language replies."""
+    t = text or ""
+    n = _normalise(t)
+    return [p.pattern for p in _LEAKS if p.search(t) or p.search(n)]

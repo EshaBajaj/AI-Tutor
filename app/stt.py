@@ -1,4 +1,8 @@
-"""Speech to text: Sarvam first, Gemini fallback, then ask the learner to type."""
+"""Speech to text: Sarvam first, Gemini fallback, then ask the learner to type.
+
+Learners can answer in English, Hindi, Hinglish or another Indian language. The transcript stays in the
+language spoken, so the answer box shows exactly what they said; the classify step makes an English
+rendering for the checker, and the tutor replies in the learner's language."""
 from __future__ import annotations
 
 import io
@@ -8,7 +12,8 @@ import wave
 import httpx
 
 SARVAM_URL = "https://api.sarvam.ai/speech-to-text"
-SARVAM_MODEL = os.environ.get("SARVAM_STT_MODEL", "saaras:v3")
+SARVAM_MODEL = os.environ.get("SARVAM_STT_MODEL", "saaras:v4")
+SARVAM_MODE = "transcribe"  # text in the language spoken (auto-detected)
 
 
 class SarvamQuotaError(Exception):
@@ -33,7 +38,7 @@ async def sarvam_stt(audio: bytes, mime: str, timeout: float = 10) -> str:
             SARVAM_URL,
             headers={"api-subscription-key": key},
             files={"file": (f"clip.{ext}", audio, mime.split(";")[0])},
-            data={"model": SARVAM_MODEL, "language_code": "unknown"},
+            data={"model": SARVAM_MODEL, "mode": SARVAM_MODE},
         )
     if r.status_code in (402, 429):
         raise SarvamQuotaError(str(r.status_code))
@@ -54,7 +59,7 @@ async def gemini_stt(audio: bytes, mime: str) -> str:
     resp = await client.aio.models.generate_content(
         model=GEMINI_MODEL,
         contents=[types.Part.from_bytes(data=audio, mime_type=mime.split(";")[0]),
-                  "Transcribe this audio exactly. Return only the words spoken."],
+                  "Transcribe this audio exactly, in the language and script it was spoken in. Return only the words spoken."],
     )
     return (resp.text or "").strip()
 

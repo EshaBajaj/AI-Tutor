@@ -43,7 +43,7 @@ def test_double_leak_uses_template():
     async def gen(system, prompt, schema):
         return json.dumps({"text": "mids are 4, 6, 5", "nodes": [], "why": "", "next_step": ""})
 
-    reply, fb, leak = run(Tutor(gen).respond("HINT_2", {"text": "x", "misconception": "boundary_update"}))
+    reply, _fb, leak = run(Tutor(gen).respond("HINT_2", {"text": "x", "misconception": "boundary_update"}))
     assert leak == "template" and "4, 6, 5" not in reply.text
 
 
@@ -60,7 +60,7 @@ def test_timeout_raises_unavailable(monkeypatch):
 
 def test_fenced_json_is_parsed():
     async def gen(system, prompt, schema):
-        return '```json\n{"intent":"attempt","correctness":"partial","checkpoints_met":[2],"misconception":"missing_updates","essential_info_missing":true,"learner_quote":""}\n```'
+        return '```json\n{"intent":"attempt","correctness":"partial","checkpoints_met":[2],"misconception":"missing_updates","essential_info_missing":true,"learner_quote":"","language":"English","english_text":"mid 4"}\n```'
 
     c = run(Tutor(gen).classify("x"))
     assert c.correctness == "partial"

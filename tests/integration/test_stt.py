@@ -76,3 +76,26 @@ def test_both_fail_returns_type_message(client, monkeypatch):
     monkeypatch.setattr(stt, "sarvam_stt", sarvam)
     monkeypatch.setattr(stt, "gemini_stt", gem)
     assert post(client, b"abc").json() == {"transcript": "", "error": "voice_unavailable"}
+
+
+def test_sarvam_request_asks_for_english(monkeypatch):
+    """Transcribe in the language spoken, auto-detected (no fixed language_code)."""
+    import asyncio
+
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["url"] = str(request.url)
+        seen["key"] = request.headers.get("api-subscription-key")
+        seen["body"] = request.read().decode("latin-1")
+        return httpx.Response(200, json={"transcript": "mid is four", "language_code": "hi-IN"})
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(stt.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    monkeypatch.setenv("SARVAM_API_KEY", "test-key")
+
+    assert asyncio.run(stt.sarvam_stt(b"RIFF....", "audio/wav")) == "mid is four"
+    assert seen["url"] == stt.SARVAM_URL and seen["key"] == "test-key"
+    assert 'name="mode"\r\n\r\ntranscribe' in seen["body"]
+    assert f'name="model"\r\n\r\n{stt.SARVAM_MODEL}' in seen["body"]
+    assert "language_code" not in seen["body"]
