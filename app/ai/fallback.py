@@ -57,7 +57,7 @@ def chat_reply(text: str, hints_left: int) -> Reply:
     if _THANKS.search(text):
         return Reply(text="Anytime! Whenever you're ready, walk me through how you'd find 31.")
     if _HOW.search(text):
-        return Reply(text="I'm Midpoint. You describe how you'd find 31 in the array, step by step, and I guide you — "
+        return Reply(text="I'm AI Tutor. You describe how you'd find 31 in the array, step by step, and I guide you — "
                           "3 turns, up to 2 hints, and chatting like this doesn't use a turn.")
     return Reply(text="Hi there! Ready when you are — how would you go about finding 31 in this array?")
 

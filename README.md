@@ -1,4 +1,4 @@
-# AI-Tutor
+# AI Tutor
 
 A Binary Search tutor that guides instead of answering. Code enforces every limit; Gemini only reads answers and writes words.
 

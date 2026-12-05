@@ -47,7 +47,7 @@ export default function Robot({ expr = 'happy', size = 'dock', talking = false, 
   const cls = ['robot', talking && 'talking', (talking || expr === 'pointing') && 'tapping', nodding && 'nodding'].filter(Boolean).join(' ');
 
   return (
-    <svg ref={ref} className={cls} viewBox={cfg.viewBox} width={cfg.width} height={cfg.height} role="img" aria-label="Midpoint tutor">
+    <svg ref={ref} className={cls} viewBox={cfg.viewBox} width={cfg.width} height={cfg.height} role="img" aria-label="AI Tutor robot">
       <defs>
         <linearGradient id={B} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#34B394" /><stop offset="0.55" stopColor="#0E6B5C" /><stop offset="1" stopColor="#094A40" /></linearGradient>
         <linearGradient id={Z} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#FFFDF7" /><stop offset="1" stopColor="#E6DBC3" /></linearGradient>

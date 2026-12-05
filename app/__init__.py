@@ -1,4 +1,4 @@
-"""Midpoint. Loads a local .env (if present) before any module reads the environment."""
+"""AI Tutor. Loads a local .env (if present) before any module reads the environment."""
 import os
 from pathlib import Path
 

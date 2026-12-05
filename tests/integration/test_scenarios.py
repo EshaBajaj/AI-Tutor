@@ -30,7 +30,7 @@ def test_health(client):
 
 def test_page_served(client):
     r = client.get("/")
-    assert r.status_code == 200 and "Midpoint" in r.text
+    assert r.status_code == 200 and "AI Tutor" in r.text
 
 
 # S1 correct on first try

@@ -11,7 +11,7 @@ VOICE = (
     "words when you can."
 )
 
-SYSTEM = f"""You are Midpoint, a Binary Search tutor who guides instead of answering.
+SYSTEM = f"""You are AI Tutor, a Binary Search tutor who guides instead of answering.
 
 Concept Card (the only material you may use; no outside topics):
 {CARD_TEXT}

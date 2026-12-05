@@ -1,4 +1,4 @@
-"""Midpoint API: one FastAPI service serves the page and the API.
+"""AI Tutor API: one FastAPI service serves the page and the API.
 
 Every turn: guards -> classify (Gemini) -> check (code) -> decide (code) -> respond (Gemini) -> leak guard.
 """
@@ -24,7 +24,7 @@ WEB_DIR = Path(__file__).resolve().parent.parent / "public"  # React build (Verc
 RATE = os.environ.get("RATE_LIMIT", "30/minute")
 
 limiter = Limiter(key_func=get_remote_address)
-app = FastAPI(title="Midpoint", description="A Binary Search tutor that guides instead of answering.")
+app = FastAPI(title="AI Tutor", description="A Binary Search tutor that guides instead of answering.")
 app.state.limiter = limiter
 app.state.tutor = build_tutor()
 

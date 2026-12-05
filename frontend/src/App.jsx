@@ -6,6 +6,7 @@ import { startVoice } from './voice.js';
 import { api, mockReply, MOCK, transcribe } from './api.js';
 import { ARRAY, CARDS, CHART_STEPS, CODE, LEARN_LESSON, QUOTES, REVEAL_LESSON, TEMPLATE, THINK, THINK_SOL, TREE } from './data.js';
 import Stage from './Stage.jsx';
+import NameModal from './NameModal.jsx';
 
 // Production idle timers 30 s / 60 s; mock mode 10 s / 20 s.
 const IDLE_NUDGE = MOCK ? 10 : 30;
@@ -337,13 +338,11 @@ export default function App() {
 
   const inRun = msgs.length > 0;
   const [name, setName] = useState(() => { try { return localStorage.getItem('midpoint.name') || ''; } catch { return ''; } });
-  const [nameDraft, setNameDraft] = useState('');
   const [editingName, setEditingName] = useState(false);
+  const [nameSkipped, setNameSkipped] = useState(false); // asked again next visit
   const [learned, setLearned] = useState(() => { try { return localStorage.getItem('midpoint.learned') === '1'; } catch { return false; } });
-  const saveName = (e) => {
-    e?.preventDefault();
-    const n = nameDraft.trim().slice(0, 24);
-    if (!n) return;
+  const showNameModal = editingName || (!name && !nameSkipped);
+  const saveName = (n) => {
     setName(n); setEditingName(false);
     try { localStorage.setItem('midpoint.name', n); } catch { /* storage off */ }
   };
@@ -491,7 +490,7 @@ export default function App() {
   const togglePanel = (d) => setPanel((cur) => (cur === d ? null : d));
   const showBubble = bubble && dock === 'full';
   const navItem = (p, label) => (
-    <button className={`nav-item${page === p ? ' active' : ''}`} onClick={() => go(p)}><Icon n={p} /><span className="side-label">{label}</span></button>
+    <button className={`nav-item${page === p ? ' active' : ''}`} aria-label={label} title={sideClosed ? label : undefined} aria-current={page === p ? 'page' : undefined} onClick={() => go(p)}><Icon n={p} /><span className="side-label">{label}</span></button>
   );
   const libItem = (d, icon, label, extra) => (
     <button className={`lib-item${panel === d ? ' active' : ''}`} onClick={() => (d === 'chart' && status === 'complete' ? openReveal() : togglePanel(d))}><Icon n={icon} />{label}{extra}</button>
@@ -502,11 +501,11 @@ export default function App() {
     <div className={`app dock-${dock}${sideClosed ? ' side-closed' : ''}`} id="app">
       <aside className="sidebar" aria-label="Sidebar">
         <div className="side-top">
-          <div className="brand"><span className="logo" /><span className="brand-name">Midpoint</span></div>
+          <div className="brand"><span className="logo" /><span className="brand-name">AI Tutor</span></div>
           <button className="icon-btn" aria-label={sideClosed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => setSideClosed(!sideClosed)}><Icon n="side" /></button>
         </div>
         <nav className="side-nav" aria-label="Main">
-          <button className="nav-item new" onClick={newRun}><Icon n="plus" /><span className="side-label">New run</span></button>
+          <button className="nav-item new" aria-label="New run" title={sideClosed ? 'New run' : undefined} onClick={newRun}><Icon n="plus" /><span className="side-label">New run</span></button>
           {navItem('practice', 'Practice')}{navItem('learn', 'Learn')}{navItem('review', 'Review')}{navItem('progress', 'Progress')}
         </nav>
         <div className="side-scroll">
@@ -537,7 +536,7 @@ export default function App() {
           </div>
         </div>
         <div className="side-foot">
-          <button className="name-btn" title="Change what I call you" onClick={() => { setNameDraft(name); setEditingName(true); setPage('practice'); }}>
+          <button className="name-btn" title="Change what I call you" onClick={() => setEditingName(true)}>
             <span className="avatar-me">{(name || '?')[0].toUpperCase()}</span><span className="side-label" style={{ flex: 1, fontSize: 13, fontWeight: 600 }}>{name || 'Set your name'}</span>
           </button>
         </div>
@@ -560,19 +559,7 @@ export default function App() {
             <div className="col home">
               <div className="robot-slot"><Robot size="landing" expr={expr} talking={talking} nodding={nodding} /></div>
               <h1>{greeting}</h1>
-              {(!name || editingName) ? (
-                <form className="name-ask" onSubmit={saveName}>
-                  <label htmlFor="name-in">What shall I call you?</label>
-                  <div className="name-row">
-                    <input id="name-in" value={nameDraft} maxLength={24} autoComplete="given-name" placeholder="Your name"
-                      onChange={(e) => setNameDraft(e.target.value)} />
-                    <button className="btn primary" type="submit" disabled={!nameDraft.trim()}>Save</button>
-                    {editingName && name && <button className="btn" type="button" onClick={() => setEditingName(false)}>Cancel</button>}
-                  </div>
-                </form>
-              ) : (
-                <p className="home-ask" id="home-ask">What would you like to do?</p>
-              )}
+              <p className="home-ask" id="home-ask">What would you like to do?</p>
               <div className="choices" role="group" aria-labelledby="home-ask">
                 <button className={`choice${learned ? '' : ' recommended'}`} onClick={openLesson}>
                   <span className="choice-icon"><Icon n="learn" /></span>
@@ -686,6 +673,10 @@ export default function App() {
       </aside>
 
       {stage && <Stage lesson={stage} onClose={() => setStage(null)} />}
+      {showNameModal && !stage && (
+        <NameModal initial={name} canCancel={!!name} onSave={saveName}
+          onClose={() => { setEditingName(false); if (!name) setNameSkipped(true); }} />
+      )}
       {toasts.map((x) => <div key={x.id} className="toast" role="status">{x.t}</div>)}
     </div>
   );

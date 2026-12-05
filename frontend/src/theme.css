@@ -1,4 +1,4 @@
-/* Midpoint theme — tokens + components */
+/* AI Tutor theme — tokens + components */
 :root {
   --bg: #FBF8F3;
   --surface: #FFFFFF;
@@ -317,3 +317,53 @@ h1, h2 { font-family: var(--display); letter-spacing: -.02em; margin: 0; }
 @media (max-width: 640px) { .choices { grid-template-columns: 1fr; width: 100%; } .home h1 { font-size: 30px; } }
 @media (prefers-reduced-motion: reduce) { .choice { transition: none; } .choice:hover { transform: none; } }
 @media (max-width: 760px) { .app:not(.side-closed) .sidebar { position: fixed; z-index: 40; height: 100%; box-shadow: var(--shadow); } }
+
+/* ---------- responsive: tablet and phone ---------- */
+@media (max-width: 900px) {
+  .landing { padding: 0 16px 40px; }
+  .dock { padding: 0 14px 14px; }
+  .topbar { padding: 0 14px; }
+  .msg-user { max-width: 88%; }
+}
+@media (max-width: 640px) {
+  .sidebar { transition: none; }
+  .app.side-closed .sidebar { width: 52px; }
+  .home { padding-top: 2vh; }
+  .practice-title { font-size: 21px; }
+  /* array: nine cells always fit; the target drops onto its own row */
+  .problem { padding: 12px; }
+  .problem > div:first-child { flex-wrap: wrap; gap: 10px !important; }
+  .cells { gap: 3px; min-width: 0; }
+  .cell { min-width: 0; font-size: 10px; }
+  .cell b { height: 36px; font-size: 13px; }
+  .problem .cell.target { flex: 1 0 100%; flex-direction: row; justify-content: flex-end; gap: 8px; }
+  .problem .cell.target b { width: 44px; height: 32px; }
+  .strip { gap: 8px; flex-wrap: wrap; }
+  .composer { padding: 10px 10px 8px 12px; }
+  .composer-row { flex-wrap: wrap; gap: 4px; }
+  .msg-tutor { gap: 8px; }
+  .node-head { min-height: 44px; padding: 0 10px; }
+  .gs-collapse > .node-inner { padding: 0 12px 12px 30px; }
+  .summary .row { flex-direction: column; align-items: stretch; }
+  .summary .row .btn { justify-content: center; }
+}
+@media (max-width: 640px) {
+  .strip { padding: 8px 10px; }
+  .strip .cells { flex: 1 1 100% !important; }
+  .strip .cell { flex: 1 1 0; min-width: 0; }
+  .strip .cell b { height: 28px; font-size: 12px; }
+  .strip .target-tag { margin-left: auto; }
+}
+
+/* name modal: first thing a new learner sees */
+.name-veil { position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(27, 32, 51, .42); backdrop-filter: blur(3px); }
+.name-card { width: 100%; max-width: 400px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 28px 24px 18px; border-radius: 20px; background: var(--surface); box-shadow: 0 24px 60px rgba(27, 32, 51, .25); }
+.name-logo { width: 44px; height: 44px; border-radius: 12px; }
+.name-logo::after { width: 20px; height: 15px; }
+.name-card h2 { margin: 4px 0 0; font-size: 24px; line-height: 1.2; }
+.name-card p { margin: 0 0 6px; font-size: 14px; color: var(--muted); }
+.name-card input { width: 100%; min-height: 46px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: var(--r); font: inherit; font-size: 16px; text-align: center; color: var(--ink); background: var(--surface); }
+.name-card input:focus-visible { outline: 3px solid var(--teal-soft); border-color: var(--teal); }
+.name-go { width: 100%; min-height: 46px; justify-content: center; font-size: 15px; }
+.name-skip { border: 0; background: none; color: var(--muted); font-size: 13px; padding: 8px; min-height: 36px; cursor: pointer; }
+.name-skip:hover, .name-skip:focus-visible { color: var(--ink); text-decoration: underline; }
