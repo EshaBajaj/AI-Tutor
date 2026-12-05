@@ -1,17 +1,16 @@
-# Midpoint
+# AI-Tutor
 
 A Binary Search tutor that guides instead of answering. Code enforces every limit; Gemini only reads answers and writes words.
 
 ## Stack
 - **Front end:** React 18 + Vite (`frontend/`), GSAP for the hint-step and mind-map expand/collapse and the "fly to node" camera. `npm run build` writes the static bundle to `public/`, which is committed and served by Vercel's CDN.
 - **Back end:** FastAPI (Python) as one Vercel serverless function (`api/index.py`); locally uvicorn also serves `public/`. Gemini (`google-genai`) classifies and writes replies; Sarvam STT with Gemini fallback for voice.
-- **Hosting:** Vercel (free Hobby plan): static front end + Python function, configured in `vercel.json`.
+- **Hosting:** Vercel -https://ai-tutor-xi-blue.vercel.app/ .
 
-## Run locally
+##To Run locally
 ```
 python -m venv .venv && .venv\Scripts\activate
 pip install -r requirements-dev.txt
-copy .env.example .env   # fill GEMINI_API_KEY, SARVAM_API_KEY, TOKEN_SECRET
 uvicorn app.main:app --reload
 ```
 Open http://localhost:8000. With no Gemini key the labelled rule-based tutor runs the same flow; `?mock=1` runs the UI with no backend.
@@ -52,9 +51,5 @@ If Gemini fails (timeout, 429, invalid JSON twice), `app/ai/fallback.py` answers
 - History is device-only (localStorage); no accounts.
 - Serverless cold starts can add a second or two to the first request.
 
-## Deploy (Vercel)
-1. vercel.com → Add New → Project → import the GitHub repo. Framework preset: **Other**. Leave build settings empty (`vercel.json` sets everything).
-2. Environment variables: `GEMINI_API_KEY`, `SARVAM_API_KEY`, `TOKEN_SECRET` (any long random string), optional `GEMINI_MODEL` (default `gemini-3.5-flash-lite`).
-3. Deploy, then open `/api/health` → `{"ok":true}`.
 
 `/api/*` is rewritten to the Python function; everything else is the static React build. Run state lives in an HMAC-signed token, so serverless instances need no shared memory (the spent-token replay check is per instance).
