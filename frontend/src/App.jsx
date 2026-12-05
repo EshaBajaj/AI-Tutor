@@ -309,7 +309,7 @@ export default function App() {
   const [stage, setStage] = useState(null);
   const [barsOn, setBarsOn] = useState(false);
   const [dock, setDock] = useState('full');
-  const [sideClosed, setSideClosed] = useState(false);
+  const [sideClosed, setSideClosed] = useState(() => typeof window !== 'undefined' && window.innerWidth < 760); // narrow screens start with the icon rail
   const [expr, setExprState] = useState('happy');
   const [talking, setTalking] = useState(false);
   const [nodding, setNodding] = useState(false);
@@ -336,8 +336,21 @@ export default function App() {
   live.current = { busy, status, turn, hintsLeft, msgs, page, draft, stage };
 
   const inRun = msgs.length > 0;
-  const name = 'Tiger';
-  const greeting = useMemo(() => { const h = new Date().getHours(); return `Good ${h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'}, ${name}`; }, []);
+  const [name, setName] = useState(() => { try { return localStorage.getItem('midpoint.name') || ''; } catch { return ''; } });
+  const [nameDraft, setNameDraft] = useState('');
+  const [editingName, setEditingName] = useState(false);
+  const [learned, setLearned] = useState(() => { try { return localStorage.getItem('midpoint.learned') === '1'; } catch { return false; } });
+  const saveName = (e) => {
+    e?.preventDefault();
+    const n = nameDraft.trim().slice(0, 24);
+    if (!n) return;
+    setName(n); setEditingName(false);
+    try { localStorage.setItem('midpoint.name', n); } catch { /* storage off */ }
+  };
+  const [practicing, setPracticing] = useState(false);
+  const startPractice = () => { setPracticing(true); setTimeout(() => landingTa.current?.focus(), 200); };
+  const markLearned = () => { setLearned(true); try { localStorage.setItem('midpoint.learned', '1'); } catch { /* storage off */ } };
+  const greeting = useMemo(() => { const h = new Date().getHours(); return `Good ${h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'}${name ? `, ${name}` : ''}`; }, [name]);
   const quote = useMemo(() => QUOTES[Math.floor(Math.random() * QUOTES.length)], []);
 
   const toast = (t) => { const id = Math.random(); setToasts((x) => [...x, { id, t }]); setTimeout(() => setToasts((x) => x.filter((n) => n.id !== id)), 3200); };
@@ -425,7 +438,8 @@ export default function App() {
     const st = res.status || 'in_progress';
     setStatus(st);
     const m = { role: 'tutor', kind: res.message.kind, tag: res.message.tag || '', text: res.message.text, nodes: res.message.nodes || [], summary: res.summary || null, thoughts: steps, fallback: !!res.fallback, shown: '', done: false };
-    setMsgs((ms) => [...ms, m]);
+    // a chat reply (hi, thanks, "idk") used no turn: label the learner's message accordingly
+    setMsgs((ms) => [...(res.action === 'CHAT' ? ms.map((x, k) => (k === ms.length - 1 ? { ...x, chat: true } : x)) : ms), m]);
     setTalking(true);
     for (let n = 0; n <= m.text.length; n += 3) {
       const shown = m.text.slice(0, n);
@@ -439,6 +453,7 @@ export default function App() {
     else if (a === 'SUMMARY') { setExpr('proud', 8); say('See, I told ya you could!'); }
     else if (a === 'REVEAL') { setExpr('reassuring', 6); say('That one was tricky. You’ll nail the next one.'); setTimeout(() => openReveal(), 700); }
     else if (a === 'REDIRECT') setExpr('firm', 4);
+    else if (a === 'CHAT') setExpr('happy', 4);
     else setExpr('curious', 4);
     if (st === 'complete') {
       const turns = res.meters ? res.meters.turn : turnNow;
@@ -449,7 +464,7 @@ export default function App() {
   }
 
   const openReveal = () => setStage({ ...REVEAL_LESSON, cards: CARDS, cta: { label: 'Start a new run', onClick: () => newRun() } });
-  const openLesson = () => setStage({ ...LEARN_LESSON, cards: CARDS, cta: { label: 'Try the practice problem', onClick: () => { setPage('practice'); setTimeout(() => landingTa.current?.focus(), 300); } } });
+  const openLesson = () => setStage({ ...LEARN_LESSON, cards: CARDS, cta: { label: 'Now solve the practice problem', onClick: () => { markLearned(); setPage('practice'); startPractice(); } } });
 
   function newRun() {
     setMsgs([]); setTurn(0); setHintsLeft(2); setStatus('idle'); setBusy(false); setThinking(null); setDraft('');
@@ -501,7 +516,7 @@ export default function App() {
                 {msgs.map((m, i) => (
                   <button key={i} className={`outline-item${i === (active < 0 ? msgs.length - 1 : active) ? ' active' : ''}`}
                     onClick={() => { setActive(i); setPage('practice'); document.getElementById(`m${i}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>
-                    {m.role === 'user' ? `Your answer · turn ${++tCount}` : (m.tag || (m.summary ? 'Summary' : 'Tutor'))}
+                    {m.role === 'user' ? (m.chat ? 'You said' : `Your answer · turn ${++tCount}`) : (m.tag || (m.summary ? 'Summary' : 'Tutor'))}
                   </button>
                 ))}
               </div>
@@ -521,7 +536,11 @@ export default function App() {
             </div>
           </div>
         </div>
-        <div className="side-foot"><span className="avatar-me">{name[0]}</span><span className="side-label" style={{ flex: 1, fontSize: 13, fontWeight: 600 }}>{name}</span></div>
+        <div className="side-foot">
+          <button className="name-btn" title="Change what I call you" onClick={() => { setNameDraft(name); setEditingName(true); setPage('practice'); }}>
+            <span className="avatar-me">{(name || '?')[0].toUpperCase()}</span><span className="side-label" style={{ flex: 1, fontSize: 13, fontWeight: 600 }}>{name || 'Set your name'}</span>
+          </button>
+        </div>
       </aside>
 
       <main className="main">
@@ -537,22 +556,49 @@ export default function App() {
         </header>
 
         <section className="page landing" hidden={!(page === 'practice' && !inRun)}>
-          <div className="col">
-            <div className="hello">
+          {!practicing ? (
+            <div className="col home">
               <div className="robot-slot"><Robot size="landing" expr={expr} talking={talking} nodding={nodding} /></div>
-              <div>
-                <h1>{greeting}</h1>
-                <p style={{ fontStyle: 'italic', color: 'var(--muted)', marginTop: 6 }}>“{quote}”</p>
-                <p style={{ marginTop: 10 }}>You can spot 31 in a blink. A computer can&apos;t — it has to check. Walk me through how Binary Search finds it.</p>
+              <h1>{greeting}</h1>
+              {(!name || editingName) ? (
+                <form className="name-ask" onSubmit={saveName}>
+                  <label htmlFor="name-in">What shall I call you?</label>
+                  <div className="name-row">
+                    <input id="name-in" value={nameDraft} maxLength={24} autoComplete="given-name" placeholder="Your name"
+                      onChange={(e) => setNameDraft(e.target.value)} />
+                    <button className="btn primary" type="submit" disabled={!nameDraft.trim()}>Save</button>
+                    {editingName && name && <button className="btn" type="button" onClick={() => setEditingName(false)}>Cancel</button>}
+                  </div>
+                </form>
+              ) : (
+                <p className="home-ask" id="home-ask">What would you like to do?</p>
+              )}
+              <div className="choices" role="group" aria-labelledby="home-ask">
+                <button className={`choice${learned ? '' : ' recommended'}`} onClick={openLesson}>
+                  <span className="choice-icon"><Icon n="learn" /></span>
+                  <b>Learn</b>
+                  <span>How Binary Search works, in 2 minutes</span>
+                  {!learned && <em>Start here</em>}
+                </button>
+                <button className={`choice${learned ? ' recommended' : ''}`} onClick={startPractice}>
+                  <span className="choice-icon"><Icon n="target" /></span>
+                  <b>Practice</b>
+                  <span>Find 31 in a sorted array, with a tutor</span>
+                  {learned && <em>Ready</em>}
+                </button>
               </div>
             </div>
-            <div className="problem">
-              <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}><Cells /><div className="cell target"><b>31</b>target</div></div>
-              <div className="cover">Cover <span className="chip">low and high</span><span className="chip">each mid and its value</span><span className="chip">how the bounds change</span><span className="chip">final index</span><span className="chip">mids checked</span></div>
-              <div className="quiet-actions"><button className="btn" onClick={openLesson}><Icon n="learn" />Learn it first · no turn used</button></div>
+          ) : (
+            <div className="col">
+              <button className="back-link" onClick={() => setPracticing(false)}><Icon n="right" />Back</button>
+              <h2 className="practice-title">Find 31. Walk me through how Binary Search gets there.</h2>
+              <p className="practice-sub">3 turns · up to 2 hints · cover low and high, each mid, how the bounds change, and the final index.</p>
+              <div className="problem">
+                <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}><Cells /><div className="cell target"><b>31</b>target</div></div>
+              </div>
+              <Composer {...composerProps('answer', landingTa)} />
             </div>
-            {!inRun && <Composer {...composerProps('answer', landingTa)} />}
-          </div>
+          )}
         </section>
 
         <section className="page" hidden={!(page === 'practice' && inRun)}>

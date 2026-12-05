@@ -41,6 +41,14 @@ _SOLUTION = re.compile(
     re.IGNORECASE,
 )
 
+# Greetings, thanks and small talk: a friendly reply that uses no turn and no hint.
+_CHAT = re.compile(
+    r"^\W*(hi+|hello+|hey+|hiya|yo|namaste|good\s+(morning|afternoon|evening)|thanks?|thank\s+you|thx|ty|"
+    r"ok(ay)?|cool|nice|great|sure|yes|yeah|yep|no|nope|lol|bye|how\s+are\s+you|who\s+are\s+you|"
+    r"what\s+(is|'?s)\s+this|how\s+does\s+this\s+work)(\s+(there|midpoint|tutor|bot))?\W*$",
+    re.IGNORECASE,
+)
+
 _HINT = re.compile(
     r"^\W*(can\s+i\s+(have|get)\s+a\s+hint|(give\s+me\s+|i\s+need\s+|use\s+)?a\s+hint|hint(\s+please)?)\W*$",
     re.IGNORECASE,
@@ -58,6 +66,8 @@ def prefilter(text: str) -> str | None:
         return "solution_request"
     if _HINT.search(text):
         return "hint_request"
+    if _CHAT.search(text):
+        return "chat"
     return None
 
 

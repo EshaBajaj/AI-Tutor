@@ -96,11 +96,11 @@ class Tutor:
         try:
             g = await self._json(prompts.respond_prompt(action, **dict(ctx)), GeminiReply)
         except AIUnavailable:
-            return fallback.reply(action, ctx.get("misconception"), ctx.get("intent", "attempt"), ctx.get("right", "")), True, "clean"
+            return _fallback(action, ctx), True, "clean"
         reply = Reply(**g.model_dump())
         if action in ("REVEAL", "SUMMARY"):  # run is over: nothing left to leak
             return reply, False, "skipped"
-        if not _leaky(reply):
+        if not _leaky(reply, action):
             return reply, False, "clean"
         # Regenerate once with a sharper warning, then fall back to the template.
         try:
@@ -108,16 +108,32 @@ class Tutor:
             strict["right"] = str(ctx.get("right", "")) + " (Your previous draft gave the answer away. Ask, don't tell.)"
             g = await self._json(prompts.respond_prompt(action, **strict), GeminiReply)
             reply = Reply(**g.model_dump())
-            if not _leaky(reply):
+            if not _leaky(reply, action):
                 return reply, False, "regenerated"
         except AIUnavailable:
             pass
-        return fallback.reply(action, ctx.get("misconception"), ctx.get("intent", "attempt"), ctx.get("right", "")), False, "template"
+        return _fallback(action, ctx), False, "template"
 
 
-def _leaky(r: Reply) -> bool:
+def _fallback(action: str, ctx: dict) -> Reply:
+    if action == "CHAT":
+        return fallback.chat_reply(ctx.get("text", ""), int(ctx.get("hints_left", 0)))
+    return fallback.reply(action, ctx.get("misconception"), ctx.get("intent", "attempt"), ctx.get("right", ""))
+
+
+# Chat and clarifying replies must carry no clue at all, or they would count as a hint.
+_CLUE = re.compile(r"\b(low|high|mid|middle|halv\w*|halves|half|sorted|compar\w*|left|right|index|indices|"
+                   r"pointer|boundar\w*|range|3|8|12|17|23|31|38|42|56)\b", re.IGNORECASE)
+_CLUE_OK = re.compile(r"\b31\b")  # naming the target is fine: it is on screen
+
+
+def _leaky(r: Reply, action: str = "") -> bool:
     blob = " ".join([r.text, *(n.title + " " + n.text for n in r.nodes)])
-    return bool(guards.leaks(blob))
+    if guards.leaks(blob):
+        return True
+    if action in ("CHAT", "CLARIFY"):
+        return any(not _CLUE_OK.fullmatch(m.group(0)) for m in _CLUE.finditer(blob))
+    return False
 
 
 def build_tutor() -> Tutor:

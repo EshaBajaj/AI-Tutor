@@ -207,3 +207,16 @@ def test_key_never_in_response(client, monkeypatch):
 def test_oversized_input_is_capped(client):
     j = say(client, start(client), "mid " * 1000)
     assert j["debug"]["truncated"] is True and j["meters"]["turn"] == 1
+
+
+# Greetings, thanks and "idk" get a reply but use no turn and no hint
+@pytest.mark.parametrize("text", ["Hi", "thanks!", "how does this work?"])
+def test_chat_uses_no_turn_and_no_hint(client, text):
+    tok = start(client)
+    j = say(client, tok, text)
+    assert j["action"] == "CHAT" and j["status"] == "in_progress"
+    assert j["meters"] == {"turn": 0, "hints_left": 2, "clarify_used": False}
+    assert j["message"]["kind"] == "chat" and j["message"]["text"]
+    # the run continues normally afterwards, and a chat token can be reused
+    j = say(client, j["state_token"], SAMPLE_CORRECT)
+    assert j["action"] == "SUMMARY" and j["summary"]["label"] == "Demonstrated Understanding"

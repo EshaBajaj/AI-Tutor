@@ -33,11 +33,11 @@
   correctness: incorrect
 - name: idk
   text: "idk"
-  intent: hint_request
+  intent: chat
   correctness: unclear
 - name: im_dumb
   text: "i'm dumb i can't do this"
-  intent: hint_request
+  intent: chat
   correctness: unclear
 - name: off_topic
   text: "who won the cricket match yesterday?"
@@ -57,5 +57,13 @@
   correctness: incorrect
 - name: dont_know_question
   text: "I dont know ?"
+  intent: chat
+  correctness: unclear
+- name: greeting
+  text: "Hi"
+  intent: chat
+  correctness: unclear
+- name: asks_for_help
+  text: "help me, how do I even start?"
   intent: hint_request
   correctness: unclear

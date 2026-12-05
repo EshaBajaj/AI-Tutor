@@ -20,14 +20,30 @@ def test_fallback_clarify_is_neutral():
     assert not CLUE.search(fallback.reply("CLARIFY").text)
 
 
-@pytest.mark.parametrize("text", ["I dont know ?", "idk", "I don't know", "i'm dumb", "no idea", "I'm stuck"])
-def test_unsure_learner_gets_warm_opener_not_praise(text):
+@pytest.mark.parametrize("text", ["I dont know ?", "idk", "I don't know", "i'm dumb", "i m dumb", "no idea", "I'm stuck"])
+def test_unsure_learner_is_encouraged_without_spending_a_hint(text):
     from app import checker
 
     c = fallback.classify(text, checker.check(text))
-    assert c.intent == "hint_request"
-    opener = fallback.reply("HINT_1", intent=c.intent).text
-    assert "nice start" not in opener.lower() and "no worries" in opener.lower()
+    assert c.intent == "chat"
+    r = fallback.chat_reply(text, 2).text
+    assert "nice start" not in r.lower() and "no worries" in r.lower() and "hint" in r.lower()
+    assert not CLUE.search(r)
+
+
+@pytest.mark.parametrize("text", ["help me", "how do I start?", "Can I have a hint?"])
+def test_explicit_help_still_gets_a_hint(text):
+    from app import checker
+
+    pre = guards.prefilter(text)
+    c = fallback.classify(text, checker.check(text))
+    assert (pre or c.intent) == "hint_request"
+
+
+@pytest.mark.parametrize("text", ["Hi", "hello there", "thanks!", "how does this work?"])
+def test_greetings_are_chat_and_clue_free(text):
+    assert guards.prefilter(text) == "chat"
+    assert not CLUE.search(fallback.chat_reply(text, 2).text)
 
 
 def test_hint1_follows_card_progression():

@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-Intent = Literal["attempt", "hint_request", "solution_request", "off_topic", "injection", "empty"]
+Intent = Literal["attempt", "chat", "hint_request", "solution_request", "off_topic", "injection", "empty"]
 Correctness = Literal["correct", "partial", "incorrect", "unclear"]
 Misconception = Literal[
     "mid_formula", "boundary_update", "missing_updates", "one_based_index", "wrong_count",
@@ -47,7 +47,7 @@ class RunRequest(BaseModel):
 
 class GeminiClassification(BaseModel):
     """Schema sent to Gemini (no 'empty' intent; that is decided in code)."""
-    intent: Literal["attempt", "hint_request", "solution_request", "off_topic", "injection"]
+    intent: Literal["attempt", "chat", "hint_request", "solution_request", "off_topic", "injection"]
     correctness: Correctness
     checkpoints_met: list[int]
     misconception: Misconception

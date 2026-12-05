@@ -87,10 +87,29 @@ def _right(c: Classification, chk: dict | None) -> str:
     return "; ".join(CHECKPOINTS[n] for n in met if n in CHECKPOINTS) or "they engaged with the problem"
 
 
+def _seen(chk: dict | None) -> str:
+    if not chk:
+        return "nothing concrete"
+    parts = []
+    parts.append(f"middle indices named: {chk['mids']}" if chk.get("mids") else "no middle index named")
+    if chk.get("lows") or chk.get("highs"):
+        parts.append(f"boundary values given: low {chk.get('lows') or '-'}, high {chk.get('highs') or '-'}")
+    else:
+        parts.append("no low/high updates described")
+    parts.append(f"final index given: {chk['final_index']}" if chk.get("final_index") is not None else "no final index")
+    parts.append(f"count given: {chk['count']}" if chk.get("count") is not None else "no count of checks")
+    if chk.get("issues"):
+        parts.append("issues spotted: " + ", ".join(chk["issues"]))
+    return "; ".join(parts)
+
+
 async def compose(action: str, s: state.RunState, c: Classification, chk: dict | None, text: str, tutor) -> dict:
     fb, leak = False, "clean"
     summary = None
-    if action == state.REDIRECT:
+    if action == "CHAT":
+        reply, fb, leak = await tutor.respond("CHAT", {"text": text, "hints_left": s.hints_left})
+        msg = {"kind": "chat", "tag": "", "text": reply.text, "nodes": []}
+    elif action == state.REDIRECT:
         msg = {"kind": "redirect", "tag": "", "text": fallback.REDIRECTS.get(c.intent, fallback.REDIRECTS["off_topic"]), "nodes": []}
         leak = "n/a"
     elif action in (state.HINT_1, state.HINT_2, state.CLARIFY):
@@ -100,7 +119,8 @@ async def compose(action: str, s: state.RunState, c: Classification, chk: dict |
                "quote": c.learner_quote[:120], "intent": "hint_request" if stuck else c.intent,
                "mood": "unsure, stuck or discouraged" if stuck else "made an attempt",
                "misconception": mis, "guidance": MISCONCEPTIONS.get(mis, ("", HINT2_GUIDANCE))[1],
-               "previous_hint": s.last_hint[:400], "previous_attempt": s.last_attempt[:400]}
+               "previous_hint": s.last_hint[:400], "previous_attempt": s.last_attempt[:400],
+               "seen": _seen(chk)}
         reply, fb, leak = await tutor.respond(action, ctx)
         if action == state.CLARIFY:
             msg = {"kind": "clarify", "tag": "Quick question", "text": reply.text, "nodes": []}
@@ -178,6 +198,11 @@ async def turn(body: TurnRequest, request: Request):
             pipeline.append("classify:fallback")
         pipeline.append("check")
         c = reconcile(c, chk, ai_down)
+    if c.intent == "chat":  # greeting, thanks, "idk": a reply, but no turn and no hint are used
+        out = await compose("CHAT", s, c, chk, text, tutor)
+        out["fallback"] = out["fallback"] or ai_down
+        pipeline += ["decide:CHAT (no turn used)", "respond" + (":fallback" if out["fallback"] else "")]
+        return _contract(s, "CHAT", out, {"classification": c.model_dump(), "checker": chk or {}, "pipeline": pipeline, "truncated": truncated})
     action = state.advance(s, c)
     pipeline.append(f"decide:{action}")
     out = await compose(action, s, c, chk, text, tutor)
